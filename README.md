@@ -1,11 +1,13 @@
 # LocalStorage
 
-LocalStorage, Android platformu için geliştirilmiş, not ekleme, silme, güncelleme ve listeleme işlemlerini yapabileceğiniz bir not defteri uygulamasıdır. Veriler cihazın yerel hafızasında saklanır.
+LocalStorage, Android platformu için geliştirilmiş; not ekleme, silme, güncelleme, listeleme ve **fotoğraf yükleme** işlemlerini yapabileceğiniz kapsamlı bir uygulamadır. Tüm kullanıcı bilgileri, notlar ve fotoğraflar **Supabase** bulut hizmetleri (Database & Storage) kullanılarak uzak sunucuda güvenle saklanmaktadır.
 
 ## Özellikler
 - Not Ekleme, Güncelleme, Silme ve Okuma (CRUD)
-- Verilerin cihaz hafızasında güvenle saklanması (SharedPreferences + Gson yapılandırması)
-- Asenkron dosya işlemleri (Kotlin Coroutines)
+- **Fotoğraf Yükleme ve Görüntüleme Desteği (Supabase Storage)**
+- Verilerin Supabase uzak veritabanında gerçek zamanlı ve güvenle saklanması
+- Oturum Yönetimi (Yerel çerezler için SharedPreferences)
+- Asenkron dosya/ağ işlemleri (Kotlin Coroutines)
 - Test edilebilir ve sürdürülebilir mimari (Unit Tests)
 
 ## Kullanılan Teknolojiler ve Mimari
