@@ -12,9 +12,19 @@ LocalStorage, Android platformu için geliştirilmiş, not ekleme, silme, günce
 - **Dil:** Kotlin
 - **Mimari:** MVVM (Model-View-ViewModel)
 - **Asenkron Programlama:** Kotlin Coroutines
-- **Veri Saklama:** SharedPreferences & Gson (JSON formatında)
-- **UI Gözlemleme:** LiveData
+- **Veri Saklama:** Supabase (Uzak Veritabanı) & SharedPreferences (Yerel Çerezler)
+- **Arkaplan Görevleri:** WorkManager & Foreground Services
+- **UI Gözlemleme:** LiveData (viewLifecycleOwner ile)
 - **Test:** JUnit & Mockito
+
+## Performans ve Mimari Altyapısı
+Projede, stabiliteyi, kaynak yönetimini ve kullanıcı deneyimini en üst düzeye çıkarmak için çeşitli performans optimizasyonları ve modern Android mimari desenleri uygulanmıştır:
+
+1. **Lifecycle Duyarlı Sistemler (Lifecycle-Aware Components):** Uygulama ve ekran (Fragment) seviyesinde (`viewLifecycleOwner`) yaşam döngüleri izlenmiş, arayüz yok edildiğinde veri dinlemeleri (LiveData observer) otomatik kesilerek işlemci (CPU) ve batarya tasarrufu sağlanmıştır.
+2. **View-ViewModel İlişkisi (Separation of Concerns):** Arayüz bileşenlerini yöneten kodlar ile veriyi/iş mantığını işleyen sınıflar (Repository & ViewModel) birbirinden tamamen izole edilmiştir. Cihaz döndürüldüğünde dahi veriler korunur.
+3. **Arkaplan Görevleri (Background Tasks):** Uygulamadaki asenkron ve zamanlanmış işlemler (örn. veritabanı temizliği, log yönetimi) `WorkManager` (CleanupWorker) kullanılarak ana iş parçacığını (Main Thread) yormadan gerçekleştirilmektedir.
+4. **Foreground (Önplan) Servisler:** Kritik veri eşzamanlama vb. işlemler, kesintiye uğramaması adına `SyncForegroundService` kullanılarak güvenilir bir şekilde yürütülmektedir.
+5. **Hafıza Sızıntıları (Memory Leak) Engelleme:** Fragment'lar arası geçişlerde kullanılmayan arayüzlerin (binding) RAM'de tutulmasını engellemek için, `onDestroyView()` metodu içerisinde referanslar manuel olarak `null` yapılarak cihazın Garbage Collector sistemine yardımcı olunmuş ve bellek taşması (OOM) sorunları çözülmüştür.
 
 ## Birim Testleri (Unit Tests)
 Proje, veri katmanı (Repository), iş mantığı (ViewModel) ve hata yönetimi (ExceptionHandler) için birim testleri içerir. Testleri çalıştırmak için:
