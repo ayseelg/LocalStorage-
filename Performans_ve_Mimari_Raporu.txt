@@ -1,0 +1,41 @@
+# LocalStorage Projesi Performans ve Mimari Çalışmaları Raporu
+
+Geliştirmekte olduğumuz *LocalStorage* uygulamasında, stabiliteyi, kaynak yönetimini ve kullanıcı deneyimini en üst düzeye çıkarmak için çeşitli performans optimizasyonları ve modern Android mimari desenleri uygulanmıştır. Aşağıda bu kapsamda kullandığımız yapılar, amaçları ve projedeki kullanım noktaları detaylandırılmıştır.
+
+### 1. Lifecycle Duyarlı Sistemler (Lifecycle-Aware Components)
+**Ne İşe Yarar?**
+Android işletim sistemi; Activity, Fragment ve Application gibi bileşenlerin sürekli değişen yaşam döngülerine (Lifecycle) sahiptir. Lifecycle duyarlı yapılar, yalnızca uygulama ekranda ve kullanıcıya görünür olduğunda verileri güncelleyip kaynak tüketen işlemleri çalıştırır. Böylece işlemci (CPU) gereksiz yere meşgul edilmez ve batarya tasarrufu sağlanır.
+
+**Projede Nerede Uygulandı?**
+*   **App Seviyesinde Gözlem:** `LocalStorageApp.kt` içerisinde `ProcessLifecycleOwner` kullanılarak projenin ne zaman ön plana (Foreground) çıktığı veya ne zaman arka plana (Background) alındığı izlenebilir kılarak loglanmıştır.
+*   **Arayüz Seviyesinde Gözlem (viewLifecycleOwner):** Fragment'larda (`HomeFragment.kt`, `LoginFragment.kt`, `AddNoteFragment.kt` vb.) LiveData objeleri gözlemlenirken (`.observe()`), parametre olarak `this` (Fragment'ın kendisi) yerine zorunlu olarak `viewLifecycleOwner` parametresi kullanılmıştır. Bu, sadece arayüz açıkken ve görünürken veri dinlemelerinin çalışmasını sağlamakta; View yok edildiğinde sistemden dinleyicilerin (observer) güvenli bir şekilde kalkmasını sağlayarak performans kaybını önlemektedir.
+
+### 2. View-ViewModel İlişkisi (Separation of Concerns)
+**Ne İşe Yarar?**
+Arayüz bileşenlerini (View) yöneten kodlar ile veriyi/mantığı (Business Logic & Data) işleyen kodların birbirinden tamamen izole edilmesidir. Cihazın döndürülmesi (Configuration Change) gibi durumlarda Activity/Fragment yapıları tamamen yok olup yeniden oluşturulur. Ancak `ViewModel` yapıları bu durumlarda hayatta kalır. Bu yapı uygulamanın veri kaybetmeden ve daha az internet/sistem işlemi harcayarak yüksek performansla çalışmasını sağlar.
+
+**Projede Nerede Uygulandı?**
+*   **MVVM Mimarisi:** Projede veriler `LiveData` yapılarına bağlanmış ve iş süreçleri tamamen `ViewModel` sınıflarında işletilmiştir. 
+*   **Arayüz Beslemesi:** Örneğin `AddNoteFragment`, `LoginFragment`, `RegisterFragment` gibi tüm arayüzlerimiz, iş yükünü arayüz kodlarında değil, arka taraftaki kendi asıl `ViewModel` katmanında yürütmektedir (`viewModel.noteList.observe(...)`, `viewModel.isLoading.observe(...)` kullanımı). `MVVM_ARCHITECTURE.md` belgesindeki rehbere sadık kalınarak View kodları hiçbir şekilde veri çekme, kaydetme ve işleme logic'lerine karıştırılmamıştır. 
+
+### 3. Arkaplan Görevleri (Background Tasks)
+**Ne İşe Yarar?**
+Arayüz tarafında uzun sürecek işlemlerin (veritabanı temizliği, büyük dosya işlemleri) kullanıcıyı bekletmemesi veya uygulamayı dondurmaması (ANR - Application Not Responding hatalarını önlemek) için bu işlerin arka tarafa "WorkManager" gibi yapılarla devredilmesidir. Sistem, şarj ve ağ kaynakları uygun olduğunda bu görevleri kendi başına tamamlar.
+
+**Projede Nerede Uygulandı?**
+*   **CleanupWorker:** Projemizde `worker/CleanupWorker.kt` dosyası (WorkManager altyapısında `CoroutineWorker`) kurgulanmıştır. Zamanı geçmiş (eski / cached) verileri sistemden temizleme, periyodik bakım veya log temizlikleri tarzındaki asenkron çalışmalar bu Worker içerisine alınmıştır. Arka planda güvenli ve maliyetsiz bir şekilde çalışması sağlanmıştır.
+
+### 4. Foreground (Önplan) Servisler
+**Ne İşe Yarar?**
+İşletim sistemine şu mesajı veririz: *"Ben arka planda ciddi ve uzun süren bir işlem yapıyorum ancak bu o kadar önemli ki Android bunu arka plana atıp öldürmemeli."* Sistem bunu garanti altına almak için mutlaka üst barda (Notification Bar) kullanıcıya durumu gösteren kalıcı bir bildirim çıkarmamızı zorunlu kılar.
+
+**Projede Nerede Uygulandı?**
+*   **Veri Senkronizasyonu:** `service/SyncForegroundService.kt` içerisinde `Service` sınıfı miras alınarak bir yapı kurulmuştur. Önemli bir veri eşzamanlaması vb. olacağında, kullanıcıya "Veriler eşitleniyor..." adlı bir Notification (bildirim) gösterilmekte ve `startForeground` ile başlatılmaktadır. Bu işlem Coroutine yapıları (IO Dispatchers) ile performanslı halde gerçekleşir ve iş bittiğinde `stopForeground()` ile sistemden servis silinerek ağır kaynak tüketimi durdurulur.
+
+### 5. Hafıza Sızıntıları (Memory Leak) Engelleme Uygulamaları
+**Ne İşe Yarar?**
+Bir ekran (örn. Fragment) kapatılıp yok edildiğinde o ekrana ait arayüz referanslarının RAM'den (Memory) tamamen silinmesi gerekir. Eğer silinemezse "Garbage Collector" (Android Çöp Toplayıcısı) bu verileri silemediği için uygulama belleği gittikçe şişer ve bir süre sonra bellek taşması hatasıyla (**Out of Memory - OOM**) dışarı atılıp çöker. Memory Leak'i önlemek en kritik performans adımlarından biridir.
+
+**Projede Nerede Uygulandı?**
+*   **ViewBinding Temizliği (Nullification):** Kullanıcının sayfalar arası geçişinde arayüzler yok edildiğinden dolayı RAM'in şişmemesi adına; ViewBinding kullanılan *bütün* fragment'larda (`HomeFragment`, `LoginFragment`, `RegisterFragment`, `AddNoteFragment`, `ForgotPasswordFragment` vb.) bellek sızıntısına karşı koruma koyulmuştur.
+*   **Kullanım:** Bütün Fragment kodlarının içerisindeki `onDestroyView()` döngüsüne müdahale edilerek bağlanmış olan binding referansı sistemden manuel olarak `null` yapılarak serbest bırakılmıştır (`_binding = null`). Bu sayede arka planda Fragment nesnesi yaşasa dahi gereksiz arayüz bileşenleri (butonlar, yazılar, listeler) Garbage Collector tarafından başarıyla yok edilerek sıfır hafıza sızıntısı hedefine ulaşılmıştır.
